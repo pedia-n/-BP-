@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="小児の年齢別・性別血圧評価アプリ。正常血圧、正常高値、高血圧を自動判定。">
+  <meta name="theme-color" content="#ef4444">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="血圧評価">
+  
+  <title>小児血圧評価アプリ</title>
+  
+  <link rel="manifest" href="./manifest.json">
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+    }
+    
+    .gradient-header {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    }
+    
+    .result-box {
+      animation: slideUp 0.4s ease-out;
+    }
+    
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .bp-normal {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+    
+    .bp-elevated {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+    
+    .bp-hypertension {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    }
+    
+    .install-banner {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      color: white;
+      padding: 1rem;
+      box-shadow: 0 -4px 6px rgba(0, 0, 0, 0.1);
+      z-index: 1000;
+      transform: translateY(100%);
+      transition: transform 0.3s ease-out;
+    }
+    
+    .install-banner.show {
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-red-50 via-orange-50 to-yellow-50 min-h-screen">
+  <div id="root"></div>
+  
+  <!-- PWAインストールバナー -->
+  <div id="install-banner" class="install-banner">
+    <div class="max-w-4xl mx-auto flex items-center justify-between flex-wrap gap-3">
+      <div>
+        <p class="font-semibold">ホーム画面に追加</p>
+        <p class="text-sm opacity-90">オフラインでも使用できます</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="install-button" class="bg-white text-red-600 px-4 py-2 rounded-lg font-semibold hover:bg-red-50 transition-colors">
+          追加
+        </button>
+        <button id="dismiss-button" class="border border-white px-4 py-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition-colors">
+          後で
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    // 血圧基準値データベース
+    const bloodPressureData = {
+      male: [
+        { age: 6, normal: { sbp: 111, dbp: 70 }, elevated: { sbpMin: 111, sbpMax: 114, dbpMin: 70, dbpMax: 73 }, hypertension: { sbp: 115, dbp: 74 } },
+        { age: 7, normal: { sbp: 113, dbp: 71 }, elevated: { sbpMin: 113, sbpMax: 117, dbpMin: 71, dbpMax: 75 }, hypertension: { sbp: 118, dbp: 76 } },
+        { age: 8, normal: { sbp: 115, dbp: 72 }, elevated: { sbpMin: 115, sbpMax: 119, dbpMin: 72, dbpMax: 76 }, hypertension: { sbp: 120, dbp: 77 } },
+        { age: 9, normal: { sbp: 117, dbp: 73 }, elevated: { sbpMin: 117, sbpMax: 121, dbpMin: 73, dbpMax: 77 }, hypertension: { sbp: 122, dbp: 78 } },
+        { age: 10, normal: { sbp: 120, dbp: 74 }, elevated: { sbpMin: 120, sbpMax: 124, dbpMin: 74, dbpMax: 78 }, hypertension: { sbp: 125, dbp: 79 } },
+        { age: 11, normal: { sbp: 123, dbp: 75 }, elevated: { sbpMin: 123, sbpMax: 127, dbpMin: 75, dbpMax: 79 }, hypertension: { sbp: 128, dbp: 80 } },
+        { age: 12, normal: { sbp: 126, dbp: 76 }, elevated: { sbpMin: 126, sbpMax: 130, dbpMin: 76, dbpMax: 80 }, hypertension: { sbp: 131, dbp: 81 } },
+        { age: 13, normal: { sbp: 128, dbp: 77 }, elevated: { sbpMin: 128, sbpMax: 133, dbpMin: 77, dbpMax: 81 }, hypertension: { sbp: 134, dbp: 82 } },
+        { age: 14, normal: { sbp: 131, dbp: 78 }, elevated: { sbpMin: 131, sbpMax: 136, dbpMin: 78, dbpMax: 82 }, hypertension: { sbp: 137, dbp: 83 } }
+      ],
+      female: [
+        { age: 6, normal: { sbp: 108, dbp: 69 }, elevated: { sbpMin: 108, sbpMax: 111, dbpMin: 69, dbpMax: 72 }, hypertension: { sbp: 112, dbp: 73 } },
+        { age: 7, normal: { sbp: 110, dbp: 70 }, elevated: { sbpMin: 110, sbpMax: 114, dbpMin: 70, dbpMax: 74 }, hypertension: { sbp: 115, dbp: 75 } },
+        { age: 8, normal: { sbp: 112, dbp: 71 }, elevated: { sbpMin: 112, sbpMax: 116, dbpMin: 71, dbpMax: 75 }, hypertension: { sbp: 117, dbp: 76 } },
+        { age: 9, normal: { sbp: 114, dbp: 72 }, elevated: { sbpMin: 114, sbpMax: 118, dbpMin: 72, dbpMax: 76 }, hypertension: { sbp: 119, dbp: 77 } },
+        { age: 10, normal: { sbp: 116, dbp: 73 }, elevated: { sbpMin: 116, sbpMax: 121, dbpMin: 73, dbpMax: 77 }, hypertension: { sbp: 122, dbp: 78 } },
+        { age: 11, normal: { sbp: 118, dbp: 74 }, elevated: { sbpMin: 118, sbpMax: 123, dbpMin: 74, dbpMax: 78 }, hypertension: { sbp: 124, dbp: 79 } },
+        { age: 12, normal: { sbp: 120, dbp: 75 }, elevated: { sbpMin: 120, sbpMax: 125, dbpMin: 75, dbpMax: 79 }, hypertension: { sbp: 126, dbp: 80 } },
+        { age: 13, normal: { sbp: 123, dbp: 76 }, elevated: { sbpMin: 123, sbpMax: 128, dbpMin: 76, dbpMax: 80 }, hypertension: { sbp: 129, dbp: 81 } },
+        { age: 14, normal: { sbp: 125, dbp: 77 }, elevated: { sbpMin: 125, sbpMax: 130, dbpMin: 77, dbpMax: 81 }, hypertension: { sbp: 131, dbp: 82 } }
+      ]
+    };
+
+    // 簡易版基準値
+    const simplifiedStandards = [
+      { category: '幼児', sbp: 120, dbp: 70 },
+      { category: '小学生低学年', sbp: 130, dbp: 80 },
+      { category: '小学生高学年', sbp: 135, dbp: 80 },
+      { category: '中学生（男）', sbp: 140, dbp: 85 },
+      { category: '中学生（女）', sbp: 135, dbp: 80 },
+      { category: '高校生', sbp: 140, dbp: 85 }
+    ];
+
+    const PediatricBPApp = () => {
+      const [age, setAge] = useState('');
+      const [gender, setGender] = useState('');
+      const [sbp, setSbp] = useState('');
+      const [dbp, setDbp] = useState('');
+      const [result, setResult] = useState(null);
+      const [showSimplified, setShowSimplified] = useState(false);
+      const [isOnline, setIsOnline] = useState(navigator.onLine);
+      const [isPWA, setIsPWA] = useState(false);
+
+      React.useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        
+        const isPWAMode = window.matchMedia('(display-mode: standalone)').matches || 
+                         window.navigator.standalone === true;
+        setIsPWA(isPWAMode);
+        
+        return () => {
+          window.removeEventListener('online', handleOnline);
+          window.removeEventListener('offline', handleOffline);
+        };
+      }, []);
+
+      const evaluateBloodPressure = () => {
+        if (!age || !gender || !sbp || !dbp) {
+          alert('すべての項目を入力してください');
+          return;
+        }
+
+        const ageNum = parseInt(age);
+        const sbpNum = parseInt(sbp);
+        const dbpNum = parseInt(dbp);
+
+        const data = bloodPressureData[gender].find(d => d.age === ageNum);
+        
+        if (!data) {
+          alert('該当する年齢のデータがありません（6〜14歳のみ対応）');
+          return;
+        }
+
+        let category = '';
+        let color = '';
+        let advice = '';
+
+        // 収縮期血圧と拡張期血圧の両方で判定
+        const sbpCategory = sbpNum < data.normal.sbp ? 'normal' :
+                           (sbpNum >= data.elevated.sbpMin && sbpNum <= data.elevated.sbpMax) ? 'elevated' :
+                           sbpNum >= data.hypertension.sbp ? 'hypertension' : 'normal';
+        
+        const dbpCategory = dbpNum < data.normal.dbp ? 'normal' :
+                           (dbpNum >= data.elevated.dbpMin && dbpNum <= data.elevated.dbpMax) ? 'elevated' :
+                           dbpNum >= data.hypertension.dbp ? 'hypertension' : 'normal';
+
+        // 厳しい方を採用
+        if (sbpCategory === 'hypertension' || dbpCategory === 'hypertension') {
+          category = '高血圧';
+          color = 'bp-hypertension';
+          advice = '医療機関での精密検査をお勧めします。生活習慣の改善（減塩、運動、体重管理）も重要です。';
+        } else if (sbpCategory === 'elevated' || dbpCategory === 'elevated') {
+          category = '正常高値（90-95パーセンタイル）';
+          color = 'bp-elevated';
+          advice = '定期的な測定が必要です。生活習慣の見直し（塩分制限、適度な運動）を心がけましょう。';
+        } else {
+          category = '正常血圧';
+          color = 'bp-normal';
+          advice = '良好な血圧です。健康的な生活習慣を継続しましょう。';
+        }
+
+        setResult({
+          category,
+          color,
+          advice,
+          referenceData: data,
+          measuredSbp: sbpNum,
+          measuredDbp: dbpNum
+        });
+      };
+
+      const resetForm = () => {
+        setAge('');
+        setGender('');
+        setSbp('');
+        setDbp('');
+        setResult(null);
+      };
+
+      return (
+        <div className="max-w-6xl mx-auto p-6">
+          {/* オンライン/オフライン状態表示 */}
+          {!isOnline && (
+            <div className="bg-orange-100 border-2 border-orange-300 rounded-lg p-3 mb-4 flex items-center gap-2">
+              <div className="w-3 h-3 bg-orange-500 rounded-full animate-pulse"></div>
+              <span className="text-sm font-semibold text-orange-800">オフラインモード</span>
+            </div>
+          )}
+
+          {isPWA && isOnline && (
+            <div className="bg-green-100 border-2 border-green-300 rounded-lg p-3 mb-4 flex items-center gap-2">
+              <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+              <span className="text-sm font-semibold text-green-800">PWAモード - ホーム画面から起動中</span>
+            </div>
+          )}
+
+          {/* ヘッダー */}
+          <div className="gradient-header rounded-3xl shadow-2xl p-8 mb-6 text-white">
+            <h1 className="text-4xl font-bold text-center mb-2">小児血圧評価アプリ</h1>
+            <p className="text-center text-red-100">日本の小児血圧基準（年齢別・性別）</p>
+          </div>
+
+          {/* メインコンテンツ */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* 入力エリア */}
+            <div className="bg-white rounded-2xl shadow-xl p-6">
+              <h2 className="text-2xl font-bold mb-6 text-red-800">血圧測定値入力</h2>
+
+              <div className="space-y-4">
+                {/* 年齢選択 */}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    年齢
+                  </label>
+                  <select
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    className="w-full p-3 border-2 border-gray-300 rounded-lg focus:border-red-500 focus:outline-none"
+                  >
+                    <option value="">-- 年齢を選択 --</option>
+                    {[6, 7, 8, 9, 10, 11, 12, 13, 14].map(a => (
+                      <option key={a} value={a}>{a}歳</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 性別選択 */}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    性別
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => setGender('male')}
+                      className={`py-3 rounded-lg border-2 font-semibold transition-all ${
+                        gender === 'male'
+                          ? 'border-blue-500 bg-blue-50 text-blue-700'
+                          : 'border-gray-300 hover:border-blue-300'
+                      }`}
+                    >
+                      男児
+                    </button>
+                    <button
+                      onClick={() => setGender('female')}
+                      className={`py-3 rounded-lg border-2 font-semibold transition-all ${
+                        gender === 'female'
+                          ? 'border-pink-500 bg-pink-50 text-pink-700'
+                          : 'border-gray-300 hover:border-pink-300'
+                      }`}
+                    >
+                      女児
+                    </button>
+                  </div>
+                </div>
+
+                {/* 収縮期血圧 */}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    収縮期血圧（最高血圧） mmHg
+                  </label>
+                  <input
+                    type="number"
+                    value={sbp}
+                    onChange={(e) => setSbp(e.target.value)}
+                    placeholder="例: 120"
+                    className="w-full p-3 border-2 border-gray-300 rounded-lg focus:border-red-500 focus:outline-none text-2xl font-bold text-center"
+                  />
+                </div>
+
+                {/* 拡張期血圧 */}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    拡張期血圧（最低血圧） mmHg
+                  </label>
+                  <input
+                    type="number"
+                    value={dbp}
+                    onChange={(e) => setDbp(e.target.value)}
+                    placeholder="例: 80"
+                    className="w-full p-3 border-2 border-gray-300 rounded-lg focus:border-red-500 focus:outline-none text-2xl font-bold text-center"
+                  />
+                </div>
+
+                {/* ボタン */}
+                <div className="flex gap-3">
+                  <button
+                    onClick={evaluateBloodPressure}
+                    className="flex-1 py-3 bg-gradient-to-r from-red-600 to-orange-600 text-white rounded-xl font-bold hover:from-red-700 hover:to-orange-700 transition-all shadow-lg"
+                  >
+                    評価する
+                  </button>
+                  <button
+                    onClick={resetForm}
+                    className="px-6 py-3 bg-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-300 transition-all"
+                  >
+                    リセット
+                  </button>
+                </div>
+              </div>
+
+              {/* 結果表示 */}
+              {result && (
+                <div className="mt-6 result-box">
+                  <div className={`${result.color} rounded-2xl p-6 text-white shadow-xl`}>
+                    <h3 className="text-2xl font-bold mb-4">評価結果</h3>
+                    
+                    <div className="bg-white bg-opacity-20 rounded-lg p-4 mb-4">
+                      <p className="text-sm mb-2">測定値</p>
+                      <p className="text-4xl font-bold">
+                        {result.measuredSbp}/{result.measuredDbp} <span className="text-2xl">mmHg</span>
+                      </p>
+                    </div>
+
+                    <div className="bg-white bg-opacity-20 rounded-lg p-4 mb-4">
+                      <p className="text-sm mb-2">判定</p>
+                      <p className="text-2xl font-bold">{result.category}</p>
+                    </div>
+
+                    <div className="bg-white bg-opacity-20 rounded-lg p-4 mb-4">
+                      <p className="text-sm mb-2">基準値（この年齢・性別）</p>
+                      <div className="text-sm space-y-1">
+                        <p>正常血圧: &lt;{result.referenceData.normal.sbp}/{result.referenceData.normal.dbp}</p>
+                        <p>正常高値: {result.referenceData.elevated.sbpMin}-{result.referenceData.elevated.sbpMax}/{result.referenceData.elevated.dbpMin}-{result.referenceData.elevated.dbpMax}</p>
+                        <p>高血圧: ≥{result.referenceData.hypertension.sbp}/{result.referenceData.hypertension.dbp}</p>
+                      </div>
+                    </div>
+
+                    <div className="bg-white bg-opacity-20 rounded-lg p-4">
+                      <p className="text-sm mb-2">アドバイス</p>
+                      <p className="text-sm">{result.advice}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 基準値表示エリア */}
+            <div className="bg-white rounded-2xl shadow-xl p-6 overflow-auto max-h-[800px]">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-2xl font-bold text-red-800">基準値一覧</h2>
+                <button
+                  onClick={() => setShowSimplified(!showSimplified)}
+                  className="text-sm bg-red-100 text-red-700 px-4 py-2 rounded-lg font-semibold hover:bg-red-200"
+                >
+                  {showSimplified ? '詳細版' : '簡易版'}
+                </button>
+              </div>
+
+              {!showSimplified ? (
+                <>
+                  {/* 詳細版 - 男児 */}
+                  <h3 className="font-bold mb-3 text-blue-700 text-lg flex items-center gap-2">
+                    👦 男児（Boys）
+                  </h3>
+                  <div className="overflow-x-auto mb-6">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="bg-blue-100">
+                          <th className="p-2 text-left">年齢</th>
+                          <th className="p-2 text-center">正常血圧</th>
+                          <th className="p-2 text-center">90-95%ile</th>
+                          <th className="p-2 text-center">高血圧</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bloodPressureData.male.map((row) => (
+                          <tr key={row.age} className="border-b hover:bg-blue-50">
+                            <td className="p-2 font-semibold">{row.age}歳</td>
+                            <td className="p-2 text-center text-green-700">
+                              &lt;{row.normal.sbp}/{row.normal.dbp}
+                            </td>
+                            <td className="p-2 text-center text-orange-700">
+                              {row.elevated.sbpMin}-{row.elevated.sbpMax}/{row.elevated.dbpMin}-{row.elevated.dbpMax}
+                            </td>
+                            <td className="p-2 text-center text-red-700">
+                              ≥{row.hypertension.sbp}/{row.hypertension.dbp}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* 詳細版 - 女児 */}
+                  <h3 className="font-bold mb-3 text-pink-700 text-lg flex items-center gap-2">
+                    👧 女児（Girls）
+                  </h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="bg-pink-100">
+                          <th className="p-2 text-left">年齢</th>
+                          <th className="p-2 text-center">正常血圧</th>
+                          <th className="p-2 text-center">90-95%ile</th>
+                          <th className="p-2 text-center">高血圧</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bloodPressureData.female.map((row) => (
+                          <tr key={row.age} className="border-b hover:bg-pink-50">
+                            <td className="p-2 font-semibold">{row.age}歳</td>
+                            <td className="p-2 text-center text-green-700">
+                              &lt;{row.normal.sbp}/{row.normal.dbp}
+                            </td>
+                            <td className="p-2 text-center text-orange-700">
+                              {row.elevated.sbpMin}-{row.elevated.sbpMax}/{row.elevated.dbpMin}-{row.elevated.dbpMax}
+                            </td>
+                            <td className="p-2 text-center text-red-700">
+                              ≥{row.hypertension.sbp}/{row.hypertension.dbp}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* 簡易版 */}
+                  <h3 className="font-bold mb-4 text-gray-700">健診用基準（簡易版）</h3>
+                  <div className="space-y-3">
+                    {simplifiedStandards.map((std, idx) => (
+                      <div key={idx} className="bg-gradient-to-r from-red-50 to-orange-50 rounded-lg p-4 border-2 border-red-200 flex items-center justify-between">
+                        <div>
+                          <p className="font-bold text-gray-800">{std.category}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-2xl font-bold text-red-700">
+                            {std.sbp}/{std.dbp}
+                          </p>
+                          <p className="text-xs text-gray-600">mmHg</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-6 p-4 bg-blue-50 rounded-lg border-2 border-blue-200">
+                    <p className="text-sm text-gray-700">
+                      <strong>※簡易版について：</strong><br/>
+                      健診や学校検診などで使用される目安です。より正確な評価には詳細版の年齢別・性別基準値をご使用ください。
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* 注意事項 */}
+          <div className="mt-6 bg-yellow-50 border-2 border-yellow-200 rounded-2xl p-6">
+            <div className="flex items-start gap-3">
+              <svg className="w-6 h-6 text-yellow-600 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+              </svg>
+              <div className="text-sm text-gray-700">
+                <p className="font-bold mb-2">重要な注意事項:</p>
+                <ul className="list-disc list-inside space-y-1">
+                  <li>この基準値は日本小児循環器学会の基準に基づいています</li>
+                  <li>血圧は安静時に正しい方法で測定してください</li>
+                  <li>1回の測定だけでなく、複数回測定して判断することが重要です</li>
+                  <li>高血圧と判定された場合は必ず医療機関を受診してください</li>
+                  <li>このアプリは補助ツールであり、医師の診断に代わるものではありません</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    ReactDOM.render(<PediatricBPApp />, document.getElementById('root'));
+  </script>
+
+  <!-- Service Worker Registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js')
+          .then((registration) => {
+            console.log('ServiceWorker registered:', registration.scope);
+          })
+          .catch((error) => {
+            console.log('ServiceWorker registration failed:', error);
+          });
+      });
+    }
+
+    // PWA Install Prompt
+    let deferredPrompt;
+    const installBanner = document.getElementById('install-banner');
+    const installButton = document.getElementById('install-button');
+    const dismissButton = document.getElementById('dismiss-button');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      
+      const isPWA = window.matchMedia('(display-mode: standalone)').matches;
+      if (!isPWA) {
+        setTimeout(() => {
+          installBanner.classList.add('show');
+        }, 2000);
+      }
+    });
+
+    installButton.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      console.log(`User response: ${outcome}`);
+      
+      deferredPrompt = null;
+      installBanner.classList.remove('show');
+    });
+
+    dismissButton.addEventListener('click', () => {
+      installBanner.classList.remove('show');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      console.log('PWA installed successfully');
+      deferredPrompt = null;
+      installBanner.classList.remove('show');
+    });
+  </script>
+</body>
+</html>
